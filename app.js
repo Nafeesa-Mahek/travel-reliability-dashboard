@@ -83,8 +83,13 @@ async function loadAll() {
   const [vals, gNyc, gChi, meta] = await Promise.all([
     Promise.all(FILES.map(get)), get("geo_nyc"), get("geo_chicago"), get("meta").catch(() => null),
   ]);
-  D.meta = meta;
   FILES.forEach((f, i) => (D[f] = vals[i]));
+  D.meta = meta;
+  if (meta && meta.window) {
+    D.live = Object.fromEntries(LIVE_FILES.map((f) => [f, D[f]]));
+    const study = await Promise.all(LIVE_FILES.map((f) => get(`study/${f}`).catch(() => null)));
+    if (study.every(Boolean)) D.study = Object.fromEntries(LIVE_FILES.map((f, i) => [f, study[i]]));
+  }
   GEO.NYC = gNyc; GEO.Chicago = gChi;
 }
 
@@ -452,8 +457,8 @@ function segment(id, key, attr, after) {
 }
 
 function wire() {
-  document.querySelectorAll(".controls .seg-btn").forEach((b) => b.addEventListener("click", () => {
-    document.querySelectorAll(".controls .seg-btn").forEach((x) => {
+  document.querySelectorAll(".controls .seg-btn[data-city]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".controls .seg-btn[data-city]").forEach((x) => {
       x.classList.toggle("active", x === b); x.setAttribute("aria-checked", x === b);
     });
     setCity(b.dataset.city);
@@ -549,10 +554,10 @@ function setActive(segId, attr, value) {
 function setCity(city) {
   if (city === state.city) return;
   state.city = city;
-  document.querySelectorAll(".controls .seg-btn").forEach((x) => {
+  document.querySelectorAll(".controls .seg-btn[data-city]").forEach((x) => {
     const on = x.dataset.city === city; x.classList.toggle("active", on); x.setAttribute("aria-checked", on);
   });
-  moveThumb(document.querySelector(".controls .seg"));
+  moveThumb(document.querySelector(".controls .seg:not(.period-seg)"));
   const u = new URL(location.href); u.searchParams.set("city", city); history.replaceState(null, "", u);
   document.querySelectorAll("#overview .card, #where .card").forEach((c) => { c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); });
   renderAll();
@@ -842,7 +847,7 @@ function wireExtras() {
   const q = new URLSearchParams(location.search).get("city");
   if (q === "Chicago" || q === "NYC") {
     state.city = q;
-    document.querySelectorAll(".controls .seg-btn").forEach((x) => { const on = x.dataset.city === q; x.classList.toggle("active", on); x.setAttribute("aria-checked", on); });
+    document.querySelectorAll(".controls .seg-btn[data-city]").forEach((x) => { const on = x.dataset.city === q; x.classList.toggle("active", on); x.setAttribute("aria-checked", on); });
   }
   segment("vsHourMetric", "vsHour", "m", renderVsHour);
   segment("vsDay", "vsDay", "d", renderVsHour);
@@ -1106,35 +1111,68 @@ function nextRun(from) {
   if (d <= from) d.setUTCMonth(d.getUTCMonth() + 1);
   return d;
 }
+const LIVE_FILES = ["kpis", "heatmaps", "areas", "monthly", "whatif", "routes"];
+function periodText(which) {
+  const m = D.meta, w = which === "study" ? m.study : m.window;
+  return `${monthLabel(w.start)} – ${monthLabel(w.end)}`;
+}
 function applyMeta() {
   const m = D.meta;
   if (!m || !m.window) return;
-  const period = `${monthLabel(m.window.start)} – ${monthLabel(m.window.end)}`;
-  const study = `${monthLabel(m.study.start)} – ${monthLabel(m.study.end)}`;
   const updated = new Date(m.updated), now = new Date();
   const fresh = m.live && (now - updated) / 864e5 <= 40;
-  document.querySelectorAll(".period-text").forEach((el) => (el.textContent = period));
-  const trips = (m.trips.NYC + m.trips.Chicago) / 1e6;
-  $("heroTrips").textContent = `${trips.toFixed(2)} million`;
-  $("trainedLabel").textContent = `on the latest 12 months (${period})`;
+  const period = periodText("live"), study = periodText("study");
   // label which sections refresh and which stay on the study period
-  const tag = (id, text, live) => {
+  const tag = (id, live) => {
     const head = document.querySelector(`#${id} .section-head`);
-    if (!head || head.querySelector(".period-tag")) return;
-    head.insertAdjacentHTML("afterbegin", `<span class="period-tag ${live ? "live" : ""}">${text}</span>`);
+    if (head && !head.querySelector(".period-tag")) head.insertAdjacentHTML("afterbegin", `<span class="period-tag ${live ? "live" : ""}" ${live ? "data-live" : ""}></span>`);
   };
-  ["when", "where", "route", "planner"].forEach((id) => tag(id, `Latest 12 months · ${period}`, true));
-  ["why", "policy", "compare"].forEach((id) => tag(id, `Study period · ${study}`, false));
+  ["when", "where", "route", "planner"].forEach((id) => tag(id, true));
+  ["why", "policy", "compare"].forEach((id) => tag(id, false));
+  document.querySelectorAll(".period-tag:not([data-live])").forEach((el) => (el.textContent = `Study period · ${study}`));
   const ch = m.check || {};
   const checkTxt = ["NYC", "Chicago"].filter((c) => ch[c]).map((c) =>
     `${c === "NYC" ? "New York" : "Chicago"}: typical-time error ${fmt(ch[c].mae, 1)} min, ${Math.round(ch[c].p90_coverage * 100)}% of trips within the worst case`).join("; ");
   $("currentStatus").innerHTML = `<strong>Last update:</strong> ${dateLabel(updated)}${m.run ? ` (<a href="${m.run}" target="_blank" rel="noopener">run log</a>)` : ""}. ` +
     `<strong>Data:</strong> ${period}. ` + (checkTxt ? `<strong>Check on the newest month (${monthLabel(ch.NYC?.month || m.window.end)}):</strong> ${checkTxt}. ` : "") +
-    (fresh ? `<strong>Next update:</strong> ${dateLabel(nextRun(now))}.` : "");
+    (fresh ? `<strong>Next update:</strong> ${dateLabel(nextRun(now))}.` : "") +
+    ` Use the <strong>Latest / Study</strong> switch at the top to see the study-period numbers that match the report.`;
   if (fresh) {
     $("liveTip").innerHTML = `<strong>Live · updates every month</strong><br>Refreshes automatically on the 3rd of each month (06:00 UTC) with the newest month published by NYC TLC and the City of Chicago.` +
       `<span class="tip-rows"><span>Last updated</span><b>${dateLabel(updated)}</b><span>Data covers</span><b>${period}</b><span>Next update</span><b>${dateLabel(nextRun(now))}</b></span>`;
     $("liveBadge").hidden = false;
     $("liveBadge").addEventListener("click", () => document.getElementById("current").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" }));
   }
+  // Latest 12 months <-> study period switch
+  if (D.study) {
+    $("periodSeg").hidden = false;
+    $("periodSeg").querySelector('[data-p="live"]').title = `Latest 12 months: ${period}`;
+    $("periodSeg").querySelector('[data-p="study"]').title = `Study period (as in the report): ${study}`;
+    $("periodSeg").addEventListener("click", (e) => {
+      const b = e.target.closest(".seg-btn"); if (!b || b.classList.contains("active")) return;
+      setPeriod(b.dataset.p, true);
+    });
+  }
+  const want = new URLSearchParams(location.search).get("period") === "study" && D.study ? "study" : "live";
+  setPeriod(want, false);
+}
+function setPeriod(which, rerender) {
+  state.period = which;
+  const src = which === "study" ? D.study : D.live;
+  LIVE_FILES.forEach((f) => (D[f] = src[f]));
+  const text = periodText(which);
+  document.querySelectorAll(".period-text").forEach((el) => (el.textContent = text));
+  document.querySelectorAll(".period-tag[data-live]").forEach((el) => {
+    el.textContent = which === "study" ? `Study period · ${text}` : `Latest 12 months · ${text}`;
+    el.classList.toggle("live", which !== "study");
+  });
+  const k = D.kpis;
+  $("heroTrips").textContent = `${((k.NYC.trips + k.Chicago.trips) / 1e6).toFixed(2)} million`;
+  $("trainedLabel").textContent = which === "study" ? "Oct 2024 – Jun 2025" : `on the latest 12 months (${text})`;
+  document.querySelectorAll("#periodSeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.p === which));
+  if (typeof moveThumb === "function") moveThumb($("periodSeg"));
+  const url = new URL(location.href);
+  if (which === "study") url.searchParams.set("period", "study"); else url.searchParams.delete("period");
+  history.replaceState(null, "", url);
+  if (rerender) { renderAll(); renderHero(); toast(which === "study" ? `Showing the study period (${text}), as in the report` : `Showing the latest 12 months (${text})`); }
 }

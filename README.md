@@ -2,40 +2,61 @@
 
 **Live site:** https://nafeesa-mahek.github.io/travel-reliability-dashboard/
 
-An interactive decision-support dashboard for transport planners, built for the CS3072 Data Science Using Python project *The Hidden Cost of Unreliable Travel* (Effat University, Fall 2026) by Nafeesa Mahek, Najeyah Waseem and Iqra Fatma.
+An interactive decision-support dashboard for transport planners, built for the CS3072 Data Science Using Python project *The Hidden Cost of Unreliable Travel* (Effat University, Fall 2026) by Nafeesa Mahek, Najeyah Waseem and Iqra Fatma. It compares taxi travel-time reliability in **New York City** and **Chicago**, and keeps itself up to date every month.
 
-It compares taxi travel-time reliability in **New York City** and **Chicago** (October 2024 – September 2025):
-
-- **Overview:** typical and worst-case trip times, Buffer Index and model accuracy for each city
-- **When:** hour × weekday heatmaps of pace, worst-case pace and Buffer Index
-- **Where:** maps of the least reliable areas
-- **Why:** what drives delay (permutation importance and partial dependence)
-- **Policy:** NYC congestion pricing, difference-in-differences against untolled trips and downtown Chicago
-- **Compare:** how well a model trained in one city works in the other
-- **Planner:** pick an hour, distance, day and weather to see the typical and worst-case time
-
-![Dashboard overview](images/dashboard_overview.png)
-
-| When | Where |
+| Section | What it shows |
 |---|---|
-| ![When](images/dashboard_when.png) | ![Where](images/dashboard_where.png) |
-| **Why** | **Congestion toll** |
-| ![Why](images/dashboard_why.png) | ![Toll](images/dashboard_policy.png) |
-| **City transfer** | **Trip planner** |
-| ![Transfer](images/dashboard_compare.png) | ![Planner](images/dashboard_planner.png) |
+| Overview | Typical and worst-case trip time, Buffer Index, model accuracy and worst-case coverage, monthly trend and key findings |
+| NYC vs Chicago | Head-to-head scoreboard, both cities by hour and by month, what drives delay in each, model accuracy, weekly rhythm side by side, and automatic takeaways |
+| When | Hour × weekday heatmap (pace, worst-case pace or Buffer Index) and the hourly profile |
+| Where | Map of pickup areas by reliability, with the least reliable areas |
+| Why | What drives delay: grouped and single-feature importance, partial dependence |
+| Congestion toll | NYC toll zone vs untolled NYC trips and downtown Chicago, with difference-in-differences estimates |
+| City transfer | How well a model trained in one city works in the other, and how much local data fixes it |
+| Route planner | Pick a start, an end and any number of stops (with time spent at each). Each leg gets a typical and a worst-case time; the report shows arrival times, a route map, a timeline, a leg-by-leg table with past trips between the same places, and the best time to leave |
+| What-if | Choose hour, distance, day, weather and trip type to get the typical time and the time to allow, or play through the day |
+
+Extras: light and dark theme, download any chart as a PNG, a share link that keeps the chosen city, and keyboard shortcuts (press `?`).
+
+## How the route planner works
+
+- **Places** are NYC taxi zones and Chicago community areas.
+- **Distance of a leg:** the median metered distance of past trips between the two places when there are at least 15 of them; otherwise the straight-line distance times the city's detour factor (median metered ÷ straight-line distance: 1.23 in NYC, 1.19 in Chicago).
+- **Time of a leg:** the shared-feature gradient-boosting quantile models' typical (P50) and worst-case (P90) time for that distance, departure time, day type, weather and whether the leg touches an airport or downtown. Each later leg starts when the earlier ones typically end, plus the time spent at each stop.
+- **Whole trip:** the typical time is the sum of the legs. "Allow (90% on time)" adds the legs' extra times assuming they are independent (square root of the sum of squares); "If every leg goes badly" simply adds every worst case.
+
+## How it stays current (monthly automatic update)
+
+New York publishes its taxi trips one month at a time, about two months late, and Chicago updates its open-data portal continuously. The workflow [`.github/workflows/refresh.yml`](https://github.com/Nafeesa-Mahek/travel-reliability-dashboard/blob/main/.github/workflows/refresh.yml) runs [`pipeline/refresh.py`](https://github.com/Nafeesa-Mahek/travel-reliability-dashboard/blob/main/pipeline/refresh.py) **every month, on the 3rd at 06:00 UTC** (it can also be started by hand from the Actions tab). One run:
+
+1. finds the newest month that both cities have published (NYC TLC monthly Parquet files; City of Chicago Taxi Trips API);
+2. downloads every month of the latest 12 that is not stored yet, with the same sampling as the study (NYC 80,000 random trips per month, Chicago 40,000 from a random 1/8 pre-sample, `random_state=42`), plus hourly weather from Open-Meteo;
+3. cleans the trips and builds the features with the study's own code (`features.py`, same rules);
+4. checks the planner models on the newest month (trained on the 11 months before it), then retrains them on the whole 12-month window;
+5. rewrites the data files and republishes the site.
+
+| Updates every month | Fixed to the study period (Oct 2024 – Sep 2025, to match the report) |
+|---|---|
+| Overview numbers, When, Where, monthly trend, What-if, Route planner | Model comparison, drivers of delay, congestion toll, city transfer |
+
+`data/meta.json` records the last update, the 12-month window, the newest-month check and a link to the run log. When the last automatic run is recent, the dashboard shows a red **LIVE** badge next to the title; hovering it shows the update schedule, the last update and the months the data covers. The **About** section gives the same details.
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `index.html` | Page structure and text |
-| `style.css` | Layout, colours, fonts, light and dark theme |
-| `app.js` | Loads the data and draws every chart and the planner |
-| `data/` | Results exported from the analysis (JSON) |
-| `images/` | Screenshots for this README |
+| `style.css` | Layout, colours, fonts, light and dark theme, animations |
+| `app.js` | Loads the data and draws every chart and both planners |
+| `data/` | The data the site reads (JSON), plus `meta.json` from the last update |
+| `pipeline/refresh.py` | The monthly update script |
+| `pipeline/features.py`, `pipeline/modeling.py` | The study's cleaning and modelling code |
+| `pipeline/static/` | Taxi zone lookup, congestion-zone list, Chicago area names |
+| `pipeline/store/` | The stored monthly trip samples (one file per city and month) |
+| `.github/workflows/refresh.yml` | Runs the update every month and republishes the site |
 
-The analysis, data and full report are in the project repository: https://github.com/Nafeesa-Mahek/CS3072-Data-Science-Project
+The analysis, data and full report are in the project repository: https://github.com/Nafeesa-Mahek/CS3072-Data-Science-Project. The study version of the files in `data/` is exported by `notebooks/07_dashboard_export.ipynb` there.
 
-The site is static HTML, CSS and JavaScript with [Plotly.js](https://plotly.com/javascript/); the files in `data/` are exported by `notebooks/07_dashboard_export.ipynb` in the project repository. To run it locally: `python -m http.server 8000` in this folder, then open http://localhost:8000.
+To run the site locally: `python -m http.server 8000` in this folder, then open http://localhost:8000. To run the update by hand: `pip install -r pipeline/requirements.txt`, then `python pipeline/refresh.py` (or `--offline` to rebuild from stored months without downloading).
 
 Data: NYC Taxi & Limousine Commission, City of Chicago Data Portal, Open-Meteo (CC BY 4.0), MTA.

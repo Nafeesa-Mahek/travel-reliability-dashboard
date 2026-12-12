@@ -100,8 +100,8 @@ function renderKpis() {
     { label: "Typical trip (median)", value: fmt(k.median), num: k.median, d: 1, unit: "min", sub: `${OTHER[state.city]}: ${fmt(o.median)} min` },
     { label: "Worst case (90th percentile)", value: fmt(k.p90), num: k.p90, d: 1, unit: "min", sub: `${OTHER[state.city]}: ${fmt(o.p90)} min` },
     { label: "Buffer Index", value: fmt(k.buffer_index, 2), num: k.buffer_index, d: 2, unit: "", sub: `Allow +${Math.round(k.buffer_index * 100)}% to be on time 9/10` },
-    { label: "Model accuracy (R²)", value: fmt(k.model_r2, 2), num: k.model_r2, d: 2, unit: "", sub: `MAE ${fmt(k.model_mae, 1)} min · ${fmt(k.rmse_reduction, 0)}% lower RMSE than baseline` },
-    { label: "Worst-case coverage", value: fmt(k.p90_coverage * 100, 1), num: k.p90_coverage * 100, d: 1, unit: "%", sub: `Target 90% · calibrated ${fmt(k.p90_coverage_cal * 100, 1)}%` },
+    { label: "Model accuracy (R²)", value: fmt(k.model_r2, 2), num: k.model_r2, d: 2, unit: "", sub: `MAE ${fmt(k.model_mae, 1)} min · ${fmt(k.rmse_reduction, 0)}% lower RMSE than baseline${state.period === "live" && D.meta ? " · study period" : ""}` },
+    { label: "Worst-case coverage", value: fmt(k.p90_coverage * 100, 1), num: k.p90_coverage * 100, d: 1, unit: "%", sub: `Target 90% · calibrated ${fmt(k.p90_coverage_cal * 100, 1)}%${state.period === "live" && D.meta ? " · study period" : ""}` },
   ];
   const box = document.getElementById("kpis");
   if (!box.children.length) {
@@ -601,8 +601,8 @@ function renderDuel() {
     ["Buffer Index", "extra time to be on time 9/10", n.buffer_index, c.buffer_index, 2, "lower", "more reliable"],
     ["Pace", "minutes per mile", n.median_pace, c.median_pace, 2, "lower", "faster"],
     ["Trip length", "median miles", n.median_distance, c.median_distance, 2, null, ""],
-    ["Model accuracy", "R² on unseen months", n.model_r2, c.model_r2, 3, "higher", "more accurate"],
-    ["Worst-case coverage", "calibrated, target 90%", n.p90_coverage_cal * 100, c.p90_coverage_cal * 100, 1, null, ""],
+    ["Model accuracy", state.period === "live" && D.meta ? "R², study period" : "R² on unseen months", n.model_r2, c.model_r2, 3, "higher", "more accurate"],
+    ["Worst-case coverage", state.period === "live" && D.meta ? "calibrated, study period" : "calibrated, target 90%", n.p90_coverage_cal * 100, c.p90_coverage_cal * 100, 1, null, ""],
     ["Trips analysed", "after cleaning", n.trips, c.trips, 0, null, ""],
   ];
   const box = $("duel");
@@ -641,7 +641,12 @@ function renderTakeaways() {
   const same = sN.join() === sC.join();
   const drop = D.transfer.drop;
   const items = [
-    ["🚕", `Chicago taxi trips are <strong>${pctDiff(c.median, n.median)}% longer</strong> (median ${fmt(c.median)} vs ${fmt(n.median)} min), mostly because they cover more distance: ${fmt(c.median_distance)} vs ${fmt(n.median_distance)} miles, with many more airport runs.`],
+    ["🚕", (() => {
+      const d = pctDiff(c.median, n.median), miles = `${fmt(c.median_distance)} vs ${fmt(n.median_distance)} miles`;
+      if (Math.abs(d) < 4) return `A typical taxi trip takes about the <strong>same time</strong> in both cities (median ${fmt(c.median)} min in Chicago vs ${fmt(n.median)} in NYC), even though Chicago trips cover more distance: ${miles}.`;
+      return d > 0 ? `Chicago taxi trips are <strong>${d}% longer</strong> (median ${fmt(c.median)} vs ${fmt(n.median)} min), mostly because they cover more distance: ${miles}, with many more airport runs.`
+        : `Chicago taxi trips are <strong>${-d}% shorter</strong> (median ${fmt(c.median)} vs ${fmt(n.median)} min) even though they cover ${miles}.`;
+    })()],
     ["🐢", `Mile for mile, New York is slower: a mile takes <strong>${fmt(n.median_pace, 1)} min</strong> in NYC vs <strong>${fmt(c.median_pace, 1)} min</strong> in Chicago (${pctDiff(n.median_pace, c.median_pace)}% longer).`],
     ["🎯", `Chicago is ${c.buffer_index > n.buffer_index ? "less" : "more"} predictable: travellers must add <strong>${Math.round(c.buffer_index * 100)}%</strong> extra time there vs <strong>${Math.round(n.buffer_index * 100)}%</strong> in NYC to be on time 9 times out of 10.`],
     ["⏰", (() => {

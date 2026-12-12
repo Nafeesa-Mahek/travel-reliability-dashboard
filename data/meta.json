@@ -1,0 +1,35 @@
+{
+ "live": true,
+ "updated": "2026-12-12T04:52:48Z",
+ "schedule": "Every month, on the 3rd at 06:00 UTC",
+ "window": {
+  "start": "2025-11",
+  "end": "2026-10"
+ },
+ "trips": {
+  "NYC": 913399,
+  "Chicago": 441816
+ },
+ "check": {
+  "NYC": {
+   "month": "2026-10",
+   "trips": 75892,
+   "mae": 4.43,
+   "median_trip": 15.83,
+   "p90_coverage": 0.8662
+  },
+  "Chicago": {
+   "month": "2026-10",
+   "trips": 36777,
+   "mae": 4.73,
+   "median_trip": 16.12,
+   "p90_coverage": 0.8745
+  }
+ },
+ "study": {
+  "start": "2024-10",
+  "end": "2025-09"
+ },
+ "run": "https://github.com/Nafeesa-Mahek/travel-reliability-dashboard/actions/runs/48931950047",
+ "minutes": 12.5
+}

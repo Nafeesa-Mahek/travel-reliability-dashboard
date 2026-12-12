@@ -1,6 +1,6 @@
 {
  "live": true,
- "updated": "2026-12-12T04:52:48Z",
+ "updated": "2026-12-12T04:56:39Z",
  "schedule": "Every month, on the 3rd at 06:00 UTC",
  "window": {
   "start": "2025-11",
@@ -30,6 +30,6 @@
   "start": "2024-10",
   "end": "2025-09"
  },
- "run": "https://github.com/Nafeesa-Mahek/travel-reliability-dashboard/actions/runs/48931950047",
- "minutes": 12.5
+ "run": "https://github.com/Nafeesa-Mahek/travel-reliability-dashboard/actions/runs/48933254802",
+ "minutes": 2.2
 }
